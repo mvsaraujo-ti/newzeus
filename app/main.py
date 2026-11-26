@@ -16,7 +16,11 @@ from app.core.security import (
     SESSION_SECRET,
 )
 from app.database.config import engine
-from app.database.migrations import remover_unicidade_global_nome_unidade
+from app.database.migrations import (
+    criar_tabelas_catalogo_sistemas,
+    remover_unicidade_global_nome_unidade,
+)
+from app.api.admin_catalogo_sistemas import router as catalogo_sistemas_router
 from app.services.ramais_importer import importar_ramais_json
 from app.services.competency_migrator import migrar_competencias_descricao
 from app.services.ramais_service import buscar_ramal, formatar_resposta
@@ -28,6 +32,7 @@ FRONTEND_DIR = BASE_DIR / "frontend"
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    criar_tabelas_catalogo_sistemas(engine)
     importar_ramais_json()
     migrar_competencias_descricao()
     remover_unicidade_global_nome_unidade(engine)
@@ -50,6 +55,7 @@ app.add_middleware(
 )
 app.include_router(admin_auth_router)
 app.include_router(admin_panel_router)
+app.include_router(catalogo_sistemas_router)
 
 app.mount(
     "/static",

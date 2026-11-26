@@ -3,12 +3,15 @@ const state = {
     user: null,
     editingUnitId: null,
     editingUserId: null,
+    editingSystemId: null,
+    systemCategories: [],
     removedContactIds: new Set(),
 };
 
 const views = {
     dashboard: document.getElementById("dashboard-view"),
     units: document.getElementById("units-view"),
+    systems: document.getElementById("systems-view"),
     users: document.getElementById("users-view"),
     audit: document.getElementById("audit-view"),
 };
@@ -16,6 +19,7 @@ const views = {
 const titles = {
     dashboard: "Visão geral",
     units: "Unidades",
+    systems: "Catálogo de Sistemas",
     users: "Usuários",
     audit: "Auditoria",
 };
@@ -253,6 +257,232 @@ async function loadUnits() {
     document.getElementById("units-count").textContent = `${units.length} unidade(s) exibida(s)`;
 }
 
+function systemFiltersUrl() {
+    const params = new URLSearchParams();
+    const search = document.getElementById("system-search").value.trim();
+    const category = document.getElementById("system-category").value;
+    const active = document.getElementById("system-status").value;
+    if (search) params.set("busca", search);
+    if (category) params.set("categoria", category);
+    if (active) params.set("ativo", active);
+    params.set("limit", "500");
+    return `/admin/api/systems?${params}`;
+}
+
+async function loadSystemCategories(force = false) {
+    if (!force && state.systemCategories.length) return;
+    const systems = await api("/admin/api/systems?limit=500");
+    state.systemCategories = [...new Set(
+        systems.map((system) => system.categoria).filter(Boolean),
+    )].sort((first, second) => first.localeCompare(second, "pt-BR"));
+
+    const select = document.getElementById("system-category");
+    const currentValue = select.value;
+    select.replaceChildren(new Option("Todas", ""));
+    for (const category of state.systemCategories) {
+        select.append(new Option(category, category));
+    }
+    select.value = state.systemCategories.includes(currentValue) ? currentValue : "";
+}
+
+async function loadSystems() {
+    const body = document.getElementById("systems-body");
+    emptyRow(body, 5, "Carregando sistemas…");
+    const systems = await api(systemFiltersUrl());
+    body.replaceChildren();
+    if (!systems.length) {
+        const hasFilters = Boolean(
+            document.getElementById("system-search").value.trim()
+            || document.getElementById("system-category").value
+            || document.getElementById("system-status").value
+        );
+        emptyRow(
+            body,
+            5,
+            hasFilters ? "Nenhum sistema corresponde aos filtros." : "Nenhum sistema cadastrado.",
+        );
+    }
+
+    for (const system of systems) {
+        const row = document.createElement("tr");
+        const name = document.createElement("td");
+        name.className = "unit-name";
+        name.textContent = system.nome;
+        const nameNote = document.createElement("span");
+        nameNote.className = "unit-subtitle";
+        nameNote.textContent = system.finalidade || "";
+        name.append(nameNote);
+        row.append(name);
+        cell(row, system.sigla || "—");
+        cell(row, system.categoria || "—");
+
+        const statusCell = document.createElement("td");
+        const badge = document.createElement("span");
+        badge.className = `badge${system.ativo ? "" : " inactive"}`;
+        badge.textContent = system.ativo ? "Ativo" : "Inativo";
+        statusCell.append(badge);
+        row.append(statusCell);
+
+        const actions = document.createElement("td");
+        actions.className = "row-actions";
+        actions.append(actionButton("Visualizar", "view-system", system.id));
+        actions.append(actionButton("Editar", "edit-system", system.id));
+        if (state.user.perfil === "administrador") {
+            actions.append(actionButton(
+                system.ativo ? "Desativar" : "Ativar",
+                "toggle-system",
+                system.id,
+                system.ativo,
+            ));
+        }
+        row.append(actions);
+        body.append(row);
+    }
+    document.getElementById("systems-count").textContent =
+        `${systems.length} sistema(s) exibido(s)`;
+}
+
+function systemPayload() {
+    const optionalText = (id) => document.getElementById(id).value.trim() || null;
+    return {
+        nome: document.getElementById("system-name").value.trim(),
+        sigla: optionalText("system-acronym"),
+        finalidade: optionalText("system-purpose"),
+        descricao: optionalText("system-description"),
+        url_oficial: optionalText("system-url"),
+        categoria: optionalText("system-category-input"),
+        aliases: document.getElementById("system-aliases").value
+            .split("\n")
+            .map((alias) => alias.trim())
+            .filter(Boolean),
+        setor_responsavel_requisicoes: optionalText("system-request-sector"),
+        setor_responsavel_incidentes: optionalText("system-incident-sector"),
+        informacoes_requisicao: optionalText("system-request-info"),
+        informacoes_incidente: optionalText("system-incident-info"),
+    };
+}
+
+function openSystemDialog(system = null) {
+    state.editingSystemId = system?.id || null;
+    document.getElementById("system-dialog-title").textContent =
+        system ? "Editar sistema" : "Novo sistema";
+    document.getElementById("system-name").value = system?.nome || "";
+    document.getElementById("system-acronym").value = system?.sigla || "";
+    document.getElementById("system-category-input").value = system?.categoria || "";
+    document.getElementById("system-purpose").value = system?.finalidade || "";
+    document.getElementById("system-description").value = system?.descricao || "";
+    document.getElementById("system-url").value = system?.url_oficial || "";
+    document.getElementById("system-aliases").value = (system?.aliases || []).join("\n");
+    document.getElementById("system-request-sector").value =
+        system?.setor_responsavel_requisicoes || "";
+    document.getElementById("system-incident-sector").value =
+        system?.setor_responsavel_incidentes || "";
+    document.getElementById("system-request-info").value =
+        system?.informacoes_requisicao || "";
+    document.getElementById("system-incident-info").value =
+        system?.informacoes_incidente || "";
+    document.getElementById("system-form-message").textContent = "";
+    document.getElementById("system-dialog").showModal();
+}
+
+function safeSystemUrl(value) {
+    if (!value) return null;
+    try {
+        const url = new URL(value);
+        return ["http:", "https:"].includes(url.protocol) ? url.href : null;
+    } catch {
+        return null;
+    }
+}
+
+function appendSystemDetail(list, label, value, isUrl = false) {
+    if (!value) return;
+    const term = document.createElement("dt");
+    term.textContent = label;
+    const description = document.createElement("dd");
+    const safeUrl = isUrl ? safeSystemUrl(value) : null;
+    if (safeUrl) {
+        const link = document.createElement("a");
+        link.className = "system-link";
+        link.href = safeUrl;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = value;
+        description.append(link);
+    } else {
+        description.textContent = Array.isArray(value) ? value.join(", ") : value;
+    }
+    list.append(term, description);
+}
+
+function showSystemDetails(system) {
+    document.getElementById("system-details-title").textContent = system.nome;
+    const list = document.getElementById("system-details");
+    list.replaceChildren();
+    const fields = [
+        ["Sigla", system.sigla],
+        ["Situação", system.ativo ? "Ativo" : "Inativo"],
+        ["Categoria", system.categoria],
+        ["Finalidade", system.finalidade],
+        ["Descrição", system.descricao],
+        ["URL oficial", system.url_oficial, true],
+        ["Aliases", system.aliases],
+        ["Setor responsável por requisições", system.setor_responsavel_requisicoes],
+        ["Setor responsável por incidentes", system.setor_responsavel_incidentes],
+        ["Informações para requisições", system.informacoes_requisicao],
+        ["Informações para incidentes", system.informacoes_incidente],
+    ];
+    for (const [label, value, isUrl] of fields) {
+        appendSystemDetail(list, label, value, isUrl);
+    }
+    document.getElementById("system-details-dialog").showModal();
+}
+
+async function saveSystem(event) {
+    event.preventDefault();
+    const button = document.getElementById("save-system-button");
+    const message = document.getElementById("system-form-message");
+    button.disabled = true;
+    message.textContent = "";
+    try {
+        await api(
+            state.editingSystemId
+                ? `/admin/api/systems/${state.editingSystemId}`
+                : "/admin/api/systems",
+            {
+                method: state.editingSystemId ? "PATCH" : "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(systemPayload()),
+            },
+        );
+        document.getElementById("system-dialog").close();
+        showMessage(
+            state.editingSystemId ? "Sistema atualizado." : "Sistema cadastrado.",
+            false,
+        );
+        await loadSystemCategories(true);
+        await loadSystems();
+    } catch (error) {
+        message.textContent = error.message;
+    } finally {
+        button.disabled = false;
+    }
+}
+
+async function toggleSystem(systemId, active) {
+    try {
+        await api(`/admin/api/systems/${systemId}/status`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ativo: active }),
+        });
+        showMessage(active ? "Sistema ativado." : "Sistema desativado.", false);
+        await loadSystems();
+    } catch (error) {
+        showMessage(error.message);
+    }
+}
+
 async function loadUsers() {
     const users = await api("/admin/api/users");
     const body = document.getElementById("users-body");
@@ -295,6 +525,10 @@ async function showView(name) {
     try {
         if (name === "dashboard") await loadDashboard();
         if (name === "units") await loadUnits();
+        if (name === "systems") {
+            await loadSystemCategories();
+            await loadSystems();
+        }
         if (name === "users") await loadUsers();
         if (name === "audit") await loadAudit();
     } catch (error) {
@@ -581,6 +815,32 @@ document.getElementById("add-contact-button").addEventListener("click", () => {
     document.getElementById("contacts-editor").append(createContactRow());
 });
 document.getElementById("unit-form").addEventListener("submit", saveUnit);
+document.getElementById("new-system-button").addEventListener("click", () => openSystemDialog());
+document.getElementById("system-form").addEventListener("submit", saveSystem);
+document.getElementById("system-filters").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    await loadSystems().catch((error) => showMessage(error.message));
+});
+document.getElementById("clear-system-filters").addEventListener("click", async () => {
+    document.getElementById("system-filters").reset();
+    await loadSystems().catch((error) => showMessage(error.message));
+});
+document.getElementById("systems-body").addEventListener("click", async (event) => {
+    const button = event.target.closest("button[data-action]");
+    if (!button) return;
+    const systemId = Number(button.dataset.id);
+    try {
+        if (button.dataset.action === "toggle-system") {
+            await toggleSystem(systemId, button.textContent === "Ativar");
+            return;
+        }
+        const system = await api(`/admin/api/systems/${systemId}`);
+        if (button.dataset.action === "view-system") showSystemDetails(system);
+        if (button.dataset.action === "edit-system") openSystemDialog(system);
+    } catch (error) {
+        showMessage(error.message);
+    }
+});
 document.getElementById("new-user-button").addEventListener("click", () => openUserDialog());
 document.getElementById("user-form").addEventListener("submit", saveUser);
 

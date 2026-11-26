@@ -1,7 +1,18 @@
 from typing import Literal
 import re
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    AnyHttpUrl,
+    BaseModel,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
+
+from app.services.text_normalizer import normalizar_texto
 
 
 TipoContato = Literal[
@@ -128,6 +139,122 @@ class UnidadePatch(SchemaAdmin):
 
 
 class UnidadeStatus(SchemaAdmin):
+    ativo: bool
+
+
+_HTTP_URL_ADAPTER = TypeAdapter(AnyHttpUrl)
+
+
+class SistemaInstitucionalCreate(SchemaAdmin):
+    nome: str = Field(min_length=1, max_length=200)
+    sigla: str | None = Field(default=None, max_length=40)
+    finalidade: str | None = Field(default=None, max_length=4000)
+    descricao: str | None = Field(default=None, max_length=8000)
+    url_oficial: str | None = Field(default=None, max_length=2048)
+    categoria: str | None = Field(default=None, max_length=100)
+    aliases: list[str] = Field(default_factory=list, max_length=50)
+    setor_responsavel_requisicoes: str | None = Field(default=None, max_length=160)
+    setor_responsavel_incidentes: str | None = Field(default=None, max_length=160)
+    informacoes_requisicao: str | None = Field(default=None, max_length=4000)
+    informacoes_incidente: str | None = Field(default=None, max_length=4000)
+
+    @field_validator("nome")
+    @classmethod
+    def validar_nome_sistema(cls, valor: str):
+        if not valor.strip():
+            raise ValueError("O nome do sistema não pode ficar vazio.")
+        return valor.strip()
+
+    @field_validator(
+        "sigla",
+        "finalidade",
+        "descricao",
+        "categoria",
+        "setor_responsavel_requisicoes",
+        "setor_responsavel_incidentes",
+        "informacoes_requisicao",
+        "informacoes_incidente",
+    )
+    @classmethod
+    def normalizar_textos_opcionais(cls, valor: str | None):
+        return valor.strip() or None if valor is not None else None
+
+    @field_validator("url_oficial")
+    @classmethod
+    def validar_url_oficial(cls, valor: str | None):
+        if valor is None:
+            return None
+        try:
+            return str(_HTTP_URL_ADAPTER.validate_python(valor))
+        except ValidationError as erro:
+            raise ValueError("Informe uma URL oficial HTTP ou HTTPS válida.") from erro
+
+    @field_validator("aliases")
+    @classmethod
+    def validar_aliases(cls, valores: list[str]):
+        unicos = {}
+        for valor in valores:
+            alias = valor.strip()
+            chave = normalizar_texto(alias)
+            if not alias or len(alias) > 120 or not chave:
+                raise ValueError("Cada alias deve ter de 1 a 120 caracteres.")
+            unicos.setdefault(chave, alias)
+        return list(unicos.values())
+
+
+class SistemaInstitucionalPatch(SchemaAdmin):
+    nome: str | None = Field(default=None, min_length=1, max_length=200)
+    sigla: str | None = Field(default=None, max_length=40)
+    finalidade: str | None = Field(default=None, max_length=4000)
+    descricao: str | None = Field(default=None, max_length=8000)
+    url_oficial: str | None = Field(default=None, max_length=2048)
+    categoria: str | None = Field(default=None, max_length=100)
+    aliases: list[str] | None = Field(default=None, max_length=50)
+    setor_responsavel_requisicoes: str | None = Field(default=None, max_length=160)
+    setor_responsavel_incidentes: str | None = Field(default=None, max_length=160)
+    informacoes_requisicao: str | None = Field(default=None, max_length=4000)
+    informacoes_incidente: str | None = Field(default=None, max_length=4000)
+
+    @field_validator("nome")
+    @classmethod
+    def validar_nome_sistema(cls, valor: str | None):
+        if valor is not None and not valor.strip():
+            raise ValueError("O nome do sistema não pode ficar vazio.")
+        return valor.strip() if valor is not None else valor
+
+    @field_validator(
+        "sigla",
+        "finalidade",
+        "descricao",
+        "categoria",
+        "setor_responsavel_requisicoes",
+        "setor_responsavel_incidentes",
+        "informacoes_requisicao",
+        "informacoes_incidente",
+    )
+    @classmethod
+    def normalizar_textos_opcionais(cls, valor: str | None):
+        return valor.strip() or None if valor is not None else None
+
+    @field_validator("url_oficial")
+    @classmethod
+    def validar_url_oficial(cls, valor: str | None):
+        if valor is None:
+            return None
+        try:
+            return str(_HTTP_URL_ADAPTER.validate_python(valor))
+        except ValidationError as erro:
+            raise ValueError("Informe uma URL oficial HTTP ou HTTPS válida.") from erro
+
+    @field_validator("aliases")
+    @classmethod
+    def validar_aliases(cls, valores: list[str] | None):
+        if valores is None:
+            return None
+        return SistemaInstitucionalCreate.validar_aliases(valores)
+
+
+class SistemaInstitucionalStatus(SchemaAdmin):
     ativo: bool
 
 

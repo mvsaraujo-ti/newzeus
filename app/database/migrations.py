@@ -1,7 +1,32 @@
 from sqlalchemy import MetaData, inspect
 from sqlalchemy.schema import CreateTable
 
-from app.models import Unidade
+from app.models import SistemaAlias, SistemaInstitucional, Unidade
+
+
+def criar_tabelas_catalogo_sistemas(engine) -> bool:
+    tabelas = (SistemaInstitucional.__table__, SistemaAlias.__table__)
+    with engine.begin() as connection:
+        existentes = set(inspect(connection).get_table_names())
+        for tabela in tabelas:
+            if tabela.name not in existentes:
+                continue
+            colunas_existentes = {
+                coluna["name"]
+                for coluna in inspect(connection).get_columns(tabela.name)
+            }
+            colunas_necessarias = {coluna.name for coluna in tabela.columns}
+            faltantes = colunas_necessarias - colunas_existentes
+            if faltantes:
+                raise RuntimeError(
+                    f"A tabela {tabela.name} existe com estrutura incompatível; "
+                    "migração do catálogo cancelada."
+                )
+
+        criadas = any(tabela.name not in existentes for tabela in tabelas)
+        for tabela in tabelas:
+            tabela.create(bind=connection, checkfirst=True)
+    return criadas
 
 
 def remover_unicidade_global_nome_unidade(engine) -> bool:

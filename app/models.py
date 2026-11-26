@@ -106,6 +106,66 @@ class CompetenciaUnidade(Base):
     unidade: Mapped[Unidade] = relationship(back_populates="competencias")
 
 
+class SistemaInstitucional(Base):
+    __tablename__ = "sistemas_institucionais"
+    __table_args__ = (
+        CheckConstraint("length(trim(nome)) > 0", name="ck_sistema_nome_nao_vazio"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    nome: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
+    sigla: Mapped[str | None] = mapped_column(String(40), index=True)
+    finalidade: Mapped[str | None] = mapped_column(Text)
+    descricao: Mapped[str | None] = mapped_column(Text)
+    url_oficial: Mapped[str | None] = mapped_column(String(2048))
+    categoria: Mapped[str | None] = mapped_column(String(100), index=True)
+    setor_responsavel_requisicoes: Mapped[str | None] = mapped_column(String(160))
+    setor_responsavel_incidentes: Mapped[str | None] = mapped_column(String(160))
+    informacoes_requisicao: Mapped[str | None] = mapped_column(Text)
+    informacoes_incidente: Mapped[str | None] = mapped_column(Text)
+    ativo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, index=True)
+    criado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=agora_utc
+    )
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=agora_utc, onupdate=agora_utc
+    )
+
+    aliases: Mapped[list["SistemaAlias"]] = relationship(
+        back_populates="sistema",
+        cascade="all, delete-orphan",
+        order_by="SistemaAlias.alias",
+        passive_deletes=True,
+    )
+
+
+class SistemaAlias(Base):
+    __tablename__ = "sistemas_institucionais_aliases"
+    __table_args__ = (
+        UniqueConstraint(
+            "sistema_id",
+            "alias_normalizado",
+            name="uq_sistema_alias_normalizado",
+        ),
+        CheckConstraint("length(trim(alias)) > 0", name="ck_sistema_alias_nao_vazio"),
+        CheckConstraint(
+            "length(trim(alias_normalizado)) > 0",
+            name="ck_sistema_alias_normalizado_nao_vazio",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    sistema_id: Mapped[int] = mapped_column(
+        ForeignKey("sistemas_institucionais.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    alias: Mapped[str] = mapped_column(String(120), nullable=False)
+    alias_normalizado: Mapped[str] = mapped_column(String(120), nullable=False, index=True)
+
+    sistema: Mapped[SistemaInstitucional] = relationship(back_populates="aliases")
+
+
 class UsuarioAdmin(Base):
     __tablename__ = "usuarios_admin"
     __table_args__ = (

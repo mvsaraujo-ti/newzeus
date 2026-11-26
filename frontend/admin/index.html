@@ -22,6 +22,9 @@
                 <button class="nav-item" data-view="units" type="button">
                     <span class="nav-symbol" aria-hidden="true">▤</span> Unidades
                 </button>
+                <button class="nav-item" data-view="systems" type="button">
+                    <span class="nav-symbol" aria-hidden="true">▧</span> Catálogo de Sistemas
+                </button>
                 <button class="nav-item admin-only" data-view="users" type="button" hidden>
                     <span class="nav-symbol" aria-hidden="true">♙</span> Usuários
                 </button>
@@ -116,6 +119,27 @@
                 <p id="units-count" class="table-caption"></p>
             </section>
 
+            <section id="systems-view" class="page-view" hidden>
+                <div class="section-heading">
+                    <div><h2>Catálogo de Sistemas</h2><p>Consulte e mantenha os sistemas institucionais.</p></div>
+                    <button id="new-system-button" class="primary-button" type="button">＋ Novo sistema</button>
+                </div>
+                <form id="system-filters" class="filter-bar">
+                    <label class="search-field"><span>Pesquisar</span><input id="system-search" type="search" maxlength="120" placeholder="Nome, sigla ou alias"></label>
+                    <label><span>Categoria</span><select id="system-category"><option value="">Todas</option></select></label>
+                    <label><span>Situação</span><select id="system-status"><option value="">Todas</option><option value="true">Ativos</option><option value="false">Inativos</option></select></label>
+                    <button class="secondary-button" type="submit">Filtrar</button>
+                    <button id="clear-system-filters" class="quiet-button" type="button">Limpar</button>
+                </form>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Sistema</th><th>Sigla</th><th>Categoria</th><th>Situação</th><th class="actions-heading">Ações</th></tr></thead>
+                        <tbody id="systems-body"><tr><td colspan="5" class="empty-state">Carregando sistemas…</td></tr></tbody>
+                    </table>
+                </div>
+                <p id="systems-count" class="table-caption" aria-live="polite"></p>
+            </section>
+
             <section id="users-view" class="page-view" hidden>
                 <div class="section-heading">
                     <div><h2>Usuários administrativos</h2><p>Gerencie perfis e acesso ao painel.</p></div>
@@ -183,6 +207,41 @@
             <p id="user-form-message" class="form-message" role="status"></p>
             <div class="modal-actions"><button class="quiet-button close-dialog" type="button">Cancelar</button><button class="primary-button" type="submit">Salvar usuário</button></div>
         </form>
+    </dialog>
+
+    <dialog id="system-dialog" class="modal">
+        <form id="system-form">
+            <div class="modal-header">
+                <div><p class="topbar-eyebrow">CATÁLOGO INSTITUCIONAL</p><h2 id="system-dialog-title">Novo sistema</h2></div>
+                <button class="icon-button close-dialog" type="button" aria-label="Fechar">×</button>
+            </div>
+            <div class="form-grid">
+                <label class="field-span"><span>Nome do sistema *</span><input id="system-name" maxlength="200" required></label>
+                <label><span>Sigla</span><input id="system-acronym" maxlength="40"></label>
+                <label><span>Categoria</span><input id="system-category-input" maxlength="100"></label>
+                <label class="field-span"><span>Finalidade</span><textarea id="system-purpose" rows="3" maxlength="4000"></textarea></label>
+                <label class="field-span"><span>Descrição</span><textarea id="system-description" rows="4" maxlength="8000"></textarea></label>
+                <label class="field-span"><span>URL oficial</span><input id="system-url" type="url" maxlength="2048" placeholder="https://"></label>
+                <label class="field-span"><span>Aliases para pesquisa, um por linha</span><textarea id="system-aliases" rows="3" maxlength="6500"></textarea></label>
+                <label><span>Setor responsável por requisições</span><input id="system-request-sector" maxlength="160"></label>
+                <label><span>Setor responsável por incidentes</span><input id="system-incident-sector" maxlength="160"></label>
+                <label class="field-span"><span>Informações necessárias para abrir uma requisição</span><textarea id="system-request-info" rows="3" maxlength="4000"></textarea></label>
+                <label class="field-span"><span>Informações necessárias para abrir um incidente</span><textarea id="system-incident-info" rows="3" maxlength="4000"></textarea></label>
+            </div>
+            <p id="system-form-message" class="form-message" role="status" aria-live="polite"></p>
+            <div class="modal-actions"><button class="quiet-button close-dialog" type="button">Cancelar</button><button id="save-system-button" class="primary-button" type="submit">Salvar sistema</button></div>
+        </form>
+    </dialog>
+
+    <dialog id="system-details-dialog" class="modal small-modal">
+        <div class="about-content">
+            <div class="modal-header">
+                <div><p class="topbar-eyebrow">DETALHES DO SISTEMA</p><h2 id="system-details-title"></h2></div>
+                <button class="icon-button close-dialog" type="button" aria-label="Fechar">×</button>
+            </div>
+            <dl id="system-details" class="system-details"></dl>
+            <div class="modal-actions"><button class="quiet-button close-dialog" type="button">Fechar</button></div>
+        </div>
     </dialog>
 
     <dialog id="about-dialog" class="modal small-modal">
